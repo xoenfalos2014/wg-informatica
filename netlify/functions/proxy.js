@@ -77,6 +77,40 @@ exports.handler = async (event) => {
           cliente: info.cliente || "Cliente",
           validade: info.validade || "Indeterminada"
         })
+      };
+    }
+
+    // Rota: /api/ncm?codigo=... ou /api/ncm?search=...
+    if (rawPath === "ncm") {
+      if (query.codigo) {
+        const codigo = encodeURIComponent(query.codigo.replace(/\D/g, ""));
+        return await fetchWithCache(`https://brasilapi.com.br/api/ncm/v1/${codigo}`, headers);
+      }
+      if (query.search) {
+        const termo = encodeURIComponent(query.search.trim());
+        return await fetchWithCache(`https://brasilapi.com.br/api/ncm/v1?search=${termo}`, headers);
+      }
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ erro: "Informe codigo ou search." })
+      };
+    }
+
+    return {
+      statusCode: 404,
+      headers,
+      body: JSON.stringify({ erro: "Rota não encontrada." })
+    };
+  } catch (err) {
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({ ok: false, erro: String(err) })
+    };
+  }
+};
+
 async function carregarLicencas() {
   const sheetsUrl =
     process.env.WG_SHEETS_CSV_URL ||
