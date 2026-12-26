@@ -112,13 +112,35 @@ exports.handler = async (event) => {
 };
 
 async function carregarLicencas() {
+  // 1) Fonte principal em tempo real: Google Apps Script (JSON limpo, sem cache de CSV)
+  const appsScriptUrl =
+    process.env.WG_APPS_SCRIPT_URL ||
+    "https://script.google.com/macros/s/AKfycbyoDXQJVQHGcLd7yG4r9wQLjAwiRx2-HMbiUqLaiRrQSMKSaS8DMBuZI1W9-brXdyzbrw/exec";
+
+  try {
+    const respApi = await fetch(appsScriptUrl, {
+      headers: { "User-Agent": "WG-Trib-Fiscal/1.0" },
+      redirect: "follow"
+    });
+    if (respApi.ok) {
+      const dados = await respApi.json();
+      if (dados && dados.ok && dados.licencas) {
+        return dados.licencas;
+      }
+    }
+  } catch (e) {
+    // Se falhar, tenta o CSV abaixo
+  }
+
+  // 2) Backup: CSV público da planilha Google Sheets
   const sheetsUrl =
     process.env.WG_SHEETS_CSV_URL ||
     "https://docs.google.com/spreadsheets/d/17VfJfB95-7KnObK8YGAD39lITVkSGHLT4pjtYRhEmug/export?format=csv";
 
   try {
     const resp = await fetch(sheetsUrl, {
-      headers: { "User-Agent": "WG-Trib-Fiscal/1.0" }
+      headers: { "User-Agent": "WG-Trib-Fiscal/1.0" },
+      redirect: "follow"
     });
     if (resp.ok) {
       const csv = await resp.text();
