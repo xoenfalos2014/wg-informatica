@@ -33,8 +33,8 @@ exports.handler = async (event) => {
         };
       }
 
-      // Lê as licenças da variável de ambiente WG_LICENCAS na Netlify
-      const licencas = JSON.parse(process.env.WG_LICENCAS || "{}");
+      // Lê as licenças da planilha Google Sheets (ou variável WG_LICENCAS como backup)
+      const licencas = await carregarLicencas();
       const info = licencas[chave];
 
       if (!info) {
@@ -77,54 +77,54 @@ exports.handler = async (event) => {
           cliente: info.cliente || "Cliente",
           validade: info.validade || "Indeterminada"
         })
-      };
+async function carregarLicencas() {
+  const sheetsUrl =
+    process.env.WG_SHEETS_CSV_URL ||
+    "https://docs.google.com/spreadsheets/d/17VfJfB95-7KnObK8YGAD39lITVkSGHLT4pjtYRhEmug/export?format=csv";
+
+  try {
+    const resp = await fetch(sheetsUrl, {
+      headers: { "User-Agent": "WG-Trib-Fiscal/1.0" }
+    });
+    if (resp.ok) {
+      const csv = await resp.text();
+      return parseCSVLicencas(csv);
     }
+  } catch (e) {
+    // Se falhar, usa WG_LICENCAS como fallback abaixo
+  }
 
-    // Rota: /api/ncm?search=arroz  ou  /api/ncm?codigo=10063021
-    if (rawPath === "ncm") {
-      const codigo = (query.codigo || "").replace(/\D/g, "");
-      const search = (query.search || "").trim();
+  return JSON.parse(process.env.WG_LICENCAS || "{}");
+}
 
-      const targetUrl = codigo
-        ? `https://brasilapi.com.br/api/ncm/v1/${codigo}`
-        : `https://brasilapi.com.br/api/ncm/v1${search ? `?search=${encodeURIComponent(search)}` : ""}`;
+function parseCSVLicencas(csvText) {
+  const map = {};
+  const linhas = csvText
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .map(l => l.trim())
+    .filter(Boolean);
 
-      return await fetchWithCache(targetUrl, headers);
-    }
+  // Ignora a primeira linha (cabeçalho: chave,cliente,validade,ativo)
+  for (let i = 1; i < linhas.length; i++) {
+    const linha = linhas[i];
+    const separador = linha.includes(";") ? ";" : ",";
+    const cols = linha.split(separador).map(c => c.replace(/^"|"$/g, "").trim());
+    const [chaveRaw, cliente, validade, ativoRaw] = cols;
+    if (!chaveRaw) continue;
 
-    // Rota de teste: /api/status
-    if (rawPath === "status" || rawPath === "") {
-      return {
-        statusCode: 200,
-        headers,
-        body: JSON.stringify({
-          ok: true,
-          servico: "WG Trib Fiscal - Proxy",
-          rotas: [
-            "/api/validar-licenca?chave=WG-2026-0001",
-            "/api/ncm?search=termo",
-            "/api/ncm?codigo=00000000"
-          ]
-        })
-      };
-    }
+    const ativoStr = (ativoRaw || "SIM").toUpperCase();
+    const ativo = !["NAO", "NÃO", "FALSE", "0", "BLOQUEADO", "INATIVO"].includes(ativoStr);
 
-    return {
-      statusCode: 404,
-      headers,
-      body: JSON.stringify({ erro: "Rota não encontrada." })
-    };
-  } catch (err) {
-    return {
-      statusCode: 502,
-      headers,
-      body: JSON.stringify({
-        erro: "Falha ao processar requisição.",
-        detalhe: err.message
-      })
+    map[chaveRaw.toUpperCase()] = {
+      cliente: cliente || "Cliente",
+      validade: validade || "",
+      ativo
     };
   }
-};
+  return map;
+}
 
 async function fetchWithCache(url, headers) {
   const agora = Date.now();
