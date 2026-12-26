@@ -199,27 +199,6 @@ exports.handler = async (event) => {
       };
     }
 
-    // Rota: /api/telegram (Webhook do Bot do Telegram para clientes)
-    if (rawPath === "telegram" && event.httpMethod === "POST") {
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
-      if (!botToken) {
-        return { statusCode: 200, headers, body: JSON.stringify({ ok: false, erro: "TELEGRAM_BOT_TOKEN não configurado." }) };
-      }
-
-      const update = JSON.parse(event.body || "{}");
-      const msg = update.message;
-      if (!msg || !msg.text || !msg.chat || !msg.chat.id) {
-        return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
-      }
-
-      const chatId = msg.chat.id;
-      const texto = msg.text.trim();
-      const resposta = await processarComandoTelegram(texto);
-      await enviarMensagemTelegram(botToken, chatId, resposta);
-
-      return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
-    }
-
     return {
       statusCode: 404,
       headers,
