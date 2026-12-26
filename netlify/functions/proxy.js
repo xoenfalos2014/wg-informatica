@@ -6,7 +6,7 @@ exports.handler = async (event) => {
   const headers = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Content-Type": "application/json; charset=utf-8"
   };
 
@@ -21,6 +21,108 @@ exports.handler = async (event) => {
       .replace(/\/$/, "");
 
     const query = event.queryStringParameters || {};
+
+    // Rota: /api/telegram (Webhook do Bot @WgTrib_bot)
+    if (rawPath === "telegram") {
+      if (event.httpMethod !== "POST") {
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true, bot: "WgTrib_bot ativo" }) };
+      }
+
+      const update = JSON.parse(event.body || "{}");
+      const msg = update.message || update.edited_message;
+      if (!msg || !msg.text) {
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
+      }
+
+      const chatId = msg.chat.id;
+      const texto = msg.text.trim();
+      const [cmdRaw, ...args] = texto.split(/\s+/);
+      const cmd = (cmdRaw || "").toLowerCase().split("@")[0];
+      const argTexto = args.join(" ").trim();
+
+      let resposta = "";
+
+      if (cmd === "/start" || cmd === "/ajuda") {
+        resposta = [
+          "👋 *Bem-vindo ao WG Trib Fiscal Bot!*",
+          "",
+          "Comandos disponíveis:",
+          "• `/ncm 10063021` — Busca NCM por código",
+          "• `/ncm arroz` — Pesquisa NCM por nome",
+          "• `/calc 100` — Calcula CBS/IBS sobre o valor",
+          "• `/calc 100 60` — Calcula com redução de 60%",
+          "• `/licenca WG-2026-0001` — Consulta status da chave"
+        ].join("\n");
+      } else if (cmd === "/licenca") {
+        const chave = argTexto.toUpperCase();
+        if (!chave) {
+          resposta = "Informe a chave. Ex: `/licenca WG-2026-0001`";
+        } else {
+          const licencas = await carregarLicencas();
+          const info = licencas[chave];
+          if (!info) {
+            resposta = `❌ Chave \`${chave}\` não encontrada.`;
+          } else if (info.ativo === false) {
+            resposta = `⛔ Licença \`${chave}\` (${info.cliente}) está *bloqueada*.`;
+          } else {
+            const expira = info.validade
+              ? (info.validade.includes("T") ? new Date(info.validade).getTime() : new Date(`${info.validade}T23:59:59-03:00`).getTime())
+              : null;
+            const vencida = expira && !Number.isNaN(expira) && Date.now() > expira;
+            resposta = vencida
+              ? `⚠️ Licença \`${chave}\` (${info.cliente}) *vencida* em ${info.validade}.`
+              : `✅ *Licença Ativa!*\nCliente: ${info.cliente}\nValidade: ${info.validade || "Indeterminada"}`;
+          }
+        }
+      } else if (cmd === "/ncm") {
+        if (!argTexto) {
+          resposta = "Informe o código ou nome. Ex: `/ncm 10063021` ou `/ncm arroz`";
+        } else {
+          const apenasNum = argTexto.replace(/\D/g, "");
+          const urlNcm = apenasNum.length === 8
+            ? `https://brasilapi.com.br/api/ncm/v1/${encodeURIComponent(apenasNum)}`
+            : `https://brasilapi.com.br/api/ncm/v1?search=${encodeURIComponent(argTexto)}`;
+          const resNcm = await fetchWithCache(urlNcm, headers);
+          if (resNcm.statusCode !== 200) {
+            resposta = `❌ Nenhum NCM encontrado para *${argTexto}*.`;
+          } else {
+            const dados = JSON.parse(resNcm.body);
+            const lista = (Array.isArray(dados) ? dados : [dados]).slice(0, 5);
+            if (!lista.length) {
+              resposta = `❌ Nenhum NCM encontrado para *${argTexto}*.`;
+            } else {
+              resposta = "🔎 *Resultados NCM:*\n\n" + lista
+                .map(i => `• \`${i.codigo || "-"}\`\n  ${i.descricao || "-"}`)
+                .join("\n\n");
+            }
+          }
+        }
+      } else if (cmd === "/calc") {
+        const valor = parseFloat((args[0] || "").replace(",", "."));
+        const reducao = Math.min(100, Math.max(0, parseFloat((args[1] || "0").replace(",", ".")) || 0));
+        if (Number.isNaN(valor) || valor <= 0) {
+          resposta = "Use: `/calc 100` ou `/calc 100 60` (valor e redução %)";
+        } else {
+          const fator = 1 - reducao / 100;
+          const cbs = valor * 0.088 * fator;
+          const ibsUf = valor * 0.177 * fator;
+          const total = cbs + ibsUf;
+          const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          resposta = [
+            `🧮 *Simulação IBS/CBS*`,
+            `Base: ${brl(valor)} | Redução: ${reducao}%`,
+            `• CBS (8,80%): *${brl(cbs)}*`,
+            `• IBS UF (17,70%): *${brl(ibsUf)}*`,
+            `• *Total de Tributos:* *${brl(total)}*`
+          ].join("\n");
+        }
+      } else {
+        resposta = "Comando não reconhecido. Envie `/ajuda` para ver os comandos.";
+      }
+
+      await enviarMensagemTelegram(chatId, resposta);
+      return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
+    }
 
     // Rota: /api/validar-licenca?chave=WG-2026-0001
     if (rawPath === "validar-licenca") {
@@ -95,6 +197,27 @@ exports.handler = async (event) => {
         headers,
         body: JSON.stringify({ erro: "Informe codigo ou search." })
       };
+    }
+
+    // Rota: /api/telegram (Webhook do Bot do Telegram para clientes)
+    if (rawPath === "telegram" && event.httpMethod === "POST") {
+      const botToken = process.env.TELEGRAM_BOT_TOKEN;
+      if (!botToken) {
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: false, erro: "TELEGRAM_BOT_TOKEN não configurado." }) };
+      }
+
+      const update = JSON.parse(event.body || "{}");
+      const msg = update.message;
+      if (!msg || !msg.text || !msg.chat || !msg.chat.id) {
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
+      }
+
+      const chatId = msg.chat.id;
+      const texto = msg.text.trim();
+      const resposta = await processarComandoTelegram(texto);
+      await enviarMensagemTelegram(botToken, chatId, resposta);
+
+      return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
     }
 
     return {
@@ -209,4 +332,18 @@ async function fetchWithCache(url, headers) {
     headers: { ...headers, "X-Cache": "MISS" },
     body
   };
+}
+
+async function enviarMensagemTelegram(chatId, text) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return;
+  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "Markdown"
+    })
+  });
 }
