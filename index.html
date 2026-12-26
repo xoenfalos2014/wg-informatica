@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WG Motor Fiscal RTC | IBS, CBS e NCM</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <!-- Topo / Navegação -->
+  <header class="border-b border-slate-800 bg-slate-900/90 sticky top-0 z-20 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-white">
+          WG Motor Fiscal <span class="text-emerald-400">RTC</span>
+        </h1>
+        <p class="text-xs text-slate-400">
+          Acesso aberto e ilimitado • Busca online sem base local • WG Informática
+        </p>
+      </div>
+      <nav class="flex flex-wrap gap-2 text-sm">
+        <button onclick="abrirAba('calc')" class="tab-btn px-3 py-2 rounded-lg bg-emerald-600 text-white font-medium transition" data-tab="calc">Calculadora IBS/CBS</button>
+        <button onclick="abrirAba('ncm')" class="tab-btn px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition" data-tab="ncm">Consultar NCM Online</button>
+        <button onclick="abrirAba('xml')" class="tab-btn px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition" data-tab="xml">Importar XML</button>
+        <button onclick="abrirAba('base')" class="tab-btn px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition" data-tab="base">Base de Cálculo</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Notificação / Toast (substitui alert) -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-800 border border-slate-700 text-slate-100 text-sm px-4 py-3 rounded-xl shadow-xl"></div>
+
+  <!-- Conteúdo Principal -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+    <!-- ABA 1: CALCULADORA -->
+    <section id="aba-calc" class="aba grid lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold">Calculadora de Item (CBS, IBS e IS)</h2>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button onclick="aplicarExemplo('integral')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">Integral 000001</button>
+            <button onclick="aplicarExemplo('cesta')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">Cesta Básica (0%)</button>
+            <button onclick="aplicarExemplo('educacao')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">Educação (-60%)</button>
+            <button onclick="aplicarExemplo('bebida')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">Bebida + IS</button>
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Descrição / Produto</label>
+            <input id="calc-desc" type="text" value="Produto Padrão" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div class="relative">
+            <label class="block text-xs text-slate-400 mb-1">NCM / NBS (digite código ou nome)</label>
+            <div class="flex gap-1.5">
+              <input id="calc-ncm" type="text" autocomplete="off" placeholder="Ex: 10063021 ou arroz" oninput="buscarNCMInline()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+              <button type="button" onclick="buscarNCMInline(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-emerald-600 border border-slate-700 text-xs font-medium transition" title="Buscar NCM">Buscar</button>
+            </div>
+            <!-- Lista suspensa de resultados inline -->
+            <div id="calc-ncm-sugestoes" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-slate-950 border border-slate-700 rounded-xl shadow-2xl divide-y divide-slate-800"></div>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">CST (IBS/CBS)</label>
+            <input id="calc-cst" type="text" value="000" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">cClassTrib</label>
+            <input id="calc-cclass" type="text" value="000001" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Valor Base do Item (R$)</label>
+            <input id="calc-valor" type="number" step="0.01" value="100.00" oninput="calcular()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Redução de Alíquota (%)</label>
+            <input id="calc-red" type="number" step="0.01" value="0" oninput="calcular()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Alíquota CBS (%)</label>
+            <input id="calc-cbs" type="number" step="0.01" value="8.80" oninput="calcular()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Alíquota IBS Estadual (%)</label>
+            <input id="calc-ibs-uf" type="number" step="0.01" value="17.70" oninput="calcular()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Alíquota IBS Municipal (%)</label>
+            <input id="calc-ibs-mun" type="number" step="0.01" value="0.00" oninput="calcular()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Imposto Seletivo - IS (%)</label>
+            <input id="calc-is" type="number" step="0.01" value="0.00" oninput="calcular()" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Resumo lateral -->
+      <aside class="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-4">
+        <div class="space-y-4">
+          <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Resultado do Cálculo</h3>
+          <div class="space-y-3 text-sm">
+            <div class="flex justify-between">
+              <span class="text-slate-400">CBS (Federal)</span>
+              <span id="res-cbs" class="font-mono font-semibold text-sky-400">R$ 0,00</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">IBS Estadual</span>
+              <span id="res-ibs-uf" class="font-mono font-semibold text-indigo-400">R$ 0,00</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">IBS Municipal</span>
+              <span id="res-ibs-mun" class="font-mono font-semibold text-purple-400">R$ 0,00</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">Imposto Seletivo (IS)</span>
+              <span id="res-is" class="font-mono font-semibold text-amber-400">R$ 0,00</span>
+            </div>
+            <div class="border-t border-slate-800 pt-3 flex justify-between text-base">
+              <span class="font-semibold text-white">Total de Tributos</span>
+              <span id="res-total" class="font-mono font-bold text-emerald-400">R$ 0,00</span>
+            </div>
+            <div class="flex justify-between text-xs text-slate-400">
+              <span>Carga Tributária Efetiva</span>
+              <span id="res-carga" class="font-mono">0,00%</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+          Alíquotas editáveis para simulação de transição (2026/2027) e regime regular.
+        </div>
+      </aside>
+    </section>
+
+    <!-- ABA 2: CONSULTA NCM ONLINE -->
+    <section id="aba-ncm" class="aba hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+      <div>
+        <h2 class="text-lg font-semibold">Consulta de NCM em Tempo Real</h2>
+        <p class="text-xs text-slate-400">Busca direta na internet via Proxy Netlify + BrasilAPI (sem base de dados local).</p>
+      </div>
+
+      <form onsubmit="buscarNCM(event)" class="flex flex-wrap gap-2">
+        <input id="ncm-busca" type="text" placeholder="Digite o código NCM (ex: 10063021) ou nome do produto (ex: arroz)" class="flex-1 min-w-[240px] rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm focus:border-emerald-500 outline-none" />
+        <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-medium text-sm transition">Buscar</button>
+      </form>
+
+      <div id="ncm-status" class="text-xs text-slate-400"></div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 text-xs">
+              <th class="py-2 pr-4">Código NCM</th>
+              <th class="py-2 pr-4">Descrição Oficial</th>
+              <th class="py-2 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="ncm-tabela" class="divide-y divide-slate-800/70">
+            <tr><td colspan="3" class="py-6 text-center text-slate-500">Digite um código ou nome acima para pesquisar.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 3: IMPORTAR XML -->
+    <section id="aba-xml" class="aba hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Leitor de XML (NF-e / NFC-e)</h2>
+          <p class="text-xs text-slate-400">Processado 100% no seu navegador: extrai código, descrição e NCM sem expor dados de cliente.</p>
+        </div>
+        <button onclick="exportarCSV()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium transition">Exportar CSV (Excel)</button>
+      </div>
+
+      <label class="block border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-xl p-8 text-center cursor-pointer transition">
+        <input id="xml-input" type="file" accept=".xml" multiple class="hidden" onchange="lerXMLs(event)" />
+        <p class="text-sm font-medium text-slate-200">Clique para selecionar um ou mais arquivos XML</p>
+        <p class="text-xs text-slate-500 mt-1">Os produtos repetidos serão agrupados automaticamente por código + NCM.</p>
+      </label>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 text-xs">
+              <th class="py-2 pr-4">Código</th>
+              <th class="py-2 pr-4">Produto</th>
+              <th class="py-2 pr-4">NCM</th>
+              <th class="py-2 pr-4">CFOP</th>
+              <th class="py-2 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="xml-tabela" class="divide-y divide-slate-800/70">
+            <tr><td colspan="5" class="py-6 text-center text-slate-500">Nenhum XML importado ainda.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 4: BASE DE CÁLCULO UNIFICADA -->
+    <section id="aba-base" class="aba hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+      <div>
+        <h2 class="text-lg font-semibold">Base de Cálculo Unificada (NF-e / NFC-e)</h2>
+        <p class="text-xs text-slate-400">Apura o valor líquido da base de cálculo de IBS e CBS conforme a regra geral.</p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Somam na Base (+)</h3>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div><label class="text-xs text-slate-400">Produtos (vProd)</label><input id="bc-prod" type="number" step="0.01" value="1000" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">Frete (vFrete)</label><input id="bc-frete" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">Seguro (vSeg)</label><input id="bc-seg" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">Outras Desp. (vOutro)</label><input id="bc-outro" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">Imposto Imp. (vII)</label><input id="bc-ii" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">Imp. Seletivo (vIS)</label><input id="bc-is" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-rose-400">Subtraem da Base (-)</h3>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div><label class="text-xs text-slate-400">Desconto (vDesc)</label><input id="bc-desc" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">ICMS (vICMS)</label><input id="bc-icms" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">PIS (vPIS)</label><input id="bc-pis" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">COFINS (vCOFINS)</label><input id="bc-cofins" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">FCP (vFCP)</label><input id="bc-fcp" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+            <div><label class="text-xs text-slate-400">ISS (vISSQN)</label><input id="bc-iss" type="number" step="0.01" value="0" oninput="calcularBase()" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
+        <div>
+          <span class="text-xs text-slate-400 block">Base de Cálculo Final (IBS/CBS)</span>
+          <span id="bc-resultado" class="text-2xl font-bold font-mono text-emerald-400">R$ 1.000,00</span>
+        </div>
+        <button onclick="usarBaseNaCalculadora()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium transition">Usar na Calculadora</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const produtosXML = [];
+
+    function mostrarAviso(mensagem) {
+      const toast = document.getElementById("toast");
+      toast.textContent = mensagem;
+      toast.classList.remove("hidden");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add("hidden"), 3500);
+    }
+
+    function brl(v) {
+      return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
+    function abrirAba(nome) {
+      document.querySelectorAll(".aba").forEach(el => el.classList.add("hidden"));
+      document.getElementById("aba-" + nome).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const ativa = btn.dataset.tab === nome;
+        btn.className = ativa
+          ? "tab-btn px-3 py-2 rounded-lg bg-emerald-600 text-white font-medium transition"
+          : "tab-btn px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
+      });
+    }
+
+    function aplicarExemplo(tipo) {
+      if (tipo === "integral") {
+        document.getElementById("calc-desc").value = "Produto Tributação Integral";
+        document.getElementById("calc-cst").value = "000";
+        document.getElementById("calc-cclass").value = "000001";
+        document.getElementById("calc-red").value = 0;
+        document.getElementById("calc-is").value = 0;
+      } else if (tipo === "cesta") {
+        document.getElementById("calc-desc").value = "Item Cesta Básica Nacional";
+        document.getElementById("calc-cst").value = "200";
+        document.getElementById("calc-cclass").value = "200003";
+        document.getElementById("calc-red").value = 100;
+        document.getElementById("calc-is").value = 0;
+      } else if (tipo === "educacao") {
+        document.getElementById("calc-desc").value = "Serviço de Educação";
+        document.getElementById("calc-cst").value = "200";
+        document.getElementById("calc-cclass").value = "200028";
+        document.getElementById("calc-red").value = 60;
+        document.getElementById("calc-is").value = 0;
+      } else if (tipo === "bebida") {
+        document.getElementById("calc-desc").value = "Cerveja com Imposto Seletivo";
+        document.getElementById("calc-cst").value = "000";
+        document.getElementById("calc-cclass").value = "000001";
+        document.getElementById("calc-red").value = 0;
+        document.getElementById("calc-is").value = 12;
+      }
+      calcular();
+    }
+
+    function calcular() {
+      const valor = parseFloat(document.getElementById("calc-valor").value) || 0;
+      const red = Math.min(100, Math.max(0, parseFloat(document.getElementById("calc-red").value) || 0));
+      const fator = 1 - red / 100;
+
+      const cbs = valor * ((parseFloat(document.getElementById("calc-cbs").value) || 0) / 100) * fator;
+      const ibsUf = valor * ((parseFloat(document.getElementById("calc-ibs-uf").value) || 0) / 100) * fator;
+      const ibsMun = valor * ((parseFloat(document.getElementById("calc-ibs-mun").value) || 0) / 100) * fator;
+      const is = valor * ((parseFloat(document.getElementById("calc-is").value) || 0) / 100);
+
+      const total = cbs + ibsUf + ibsMun + is;
+      const carga = valor > 0 ? (total / valor) * 100 : 0;
+
+      document.getElementById("res-cbs").textContent = brl(cbs);
+      document.getElementById("res-ibs-uf").textContent = brl(ibsUf);
+      document.getElementById("res-ibs-mun").textContent = brl(ibsMun);
+      document.getElementById("res-is").textContent = brl(is);
+      document.getElementById("res-total").textContent = brl(total);
+      document.getElementById("res-carga").textContent = carga.toFixed(2).replace(".", ",") + "%";
+    }
+
+    async function buscarNCM(e) {
+      e.preventDefault();
+      const termo = document.getElementById("ncm-busca").value.trim();
+      const status = document.getElementById("ncm-status");
+      const tbody = document.getElementById("ncm-tabela");
+
+      if (!termo) return;
+
+      status.textContent = "Consultando fonte oficial online...";
+      tbody.innerHTML = "";
+
+      const apenasNumeros = termo.replace(/\D/g, "");
+      const param = apenasNumeros.length === 8
+        ? `codigo=${encodeURIComponent(apenasNumeros)}`
+        : `search=${encodeURIComponent(termo)}`;
+
+      try {
+        const resp = await fetch(`/api/ncm?${param}`);
+        if (!resp.ok) throw new Error("NCM não encontrado ou rota /api/ncm indisponível no Preview.");
+        const dados = await resp.json();
+        const lista = Array.isArray(dados) ? dados : [dados];
+
+        status.textContent = `${lista.length} resultado(s) encontrado(s).`;
+
+        if (!lista.length) {
+          tbody.innerHTML = '<tr><td colspan="3" class="py-6 text-center text-slate-500">Nenhum resultado encontrado.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = lista.slice(0, 50).map(item => `
+          <tr>
+            <td class="py-2.5 pr-4 font-mono text-emerald-400">${item.codigo || "-"}</td>
+            <td class="py-2.5 pr-4 text-slate-200">${item.descricao || "-"}</td>
+            <td class="py-2.5 text-right">
+              <button onclick="usarNCM('${(item.codigo || "").replace(/'/g, "")}', '${(item.descricao || "").replace(/'/g, "").slice(0, 60)}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-emerald-600 text-xs transition">Usar</button>
+            </td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        status.textContent = "Aviso: no Preview local a rota /api/ncm não roda sem o proxy da Netlify. Publicado na Netlify, ela busca direto na BrasilAPI.";
+      }
+    }
+
+    function usarNCM(codigo, desc) {
+      document.getElementById("calc-ncm").value = codigo;
+      document.getElementById("calc-desc").value = desc;
+      fecharSugestoesNCM();
+      abrirAba("calc");
+    }
+
+    let __ncmDebounce;
+    function fecharSugestoesNCM() {
+      const box = document.getElementById("calc-ncm-sugestoes");
+      if (box) box.classList.add("hidden");
+    }
+
+    function buscarNCMInline(imediato = false) {
+      clearTimeout(__ncmDebounce);
+      const termo = document.getElementById("calc-ncm").value.trim();
+      const box = document.getElementById("calc-ncm-sugestoes");
+
+      if (termo.length < 3) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+
+      const executar = async () => {
+        box.classList.remove("hidden");
+        box.innerHTML = '<div class="px-3 py-2.5 text-xs text-slate-400">Buscando NCM online...</div>';
+
+        const apenasNumeros = termo.replace(/\D/g, "");
+        const param = apenasNumeros.length === 8
+          ? `codigo=${encodeURIComponent(apenasNumeros)}`
+          : `search=${encodeURIComponent(termo)}`;
+
+        try {
+          const resp = await fetch(`/api/ncm?${param}`);
+          if (!resp.ok) throw new Error("Indisponível no Preview");
+          const dados = await resp.json();
+          const lista = Array.isArray(dados) ? dados : [dados];
+
+          if (!lista.length) {
+            box.innerHTML = '<div class="px-3 py-2.5 text-xs text-slate-500">Nenhum NCM encontrado.</div>';
+            return;
+          }
+
+          box.innerHTML = lista.slice(0, 10).map(item => {
+            const cod = (item.codigo || "").replace(/'/g, "");
+            const desc = (item.descricao || "").replace(/'/g, "").replace(/"/g, "&quot;");
+            return `
+              <button type="button" onclick="usarNCM('${cod}', '${desc.slice(0, 80)}')" class="w-full text-left px-3 py-2 hover:bg-slate-800 transition flex flex-col gap-0.5">
+                <span class="font-mono text-xs font-semibold text-emerald-400">${cod || "-"}</span>
+                <span class="text-xs text-slate-200 line-clamp-2">${desc || "-"}</span>
+              </button>
+            `;
+          }).join("");
+        } catch (err) {
+          box.innerHTML = '<div class="px-3 py-2.5 text-xs text-amber-400">Busca online disponível após publicar na Netlify (/api/ncm).</div>';
+        }
+      };
+
+      if (imediato) {
+        executar();
+      } else {
+        __ncmDebounce = setTimeout(executar, 400);
+      }
+    }
+
+    // Fecha a lista suspensa ao clicar fora dela
+    document.addEventListener("click", (e) => {
+      const input = document.getElementById("calc-ncm");
+      const box = document.getElementById("calc-ncm-sugestoes");
+      if (input && box && !input.contains(e.target) && !box.contains(e.target)) {
+        box.classList.add("hidden");
+      }
+    });
+
+    async function lerXMLs(event) {
+      const files = Array.from(event.target.files || []);
+      const vistos = new Set(produtosXML.map(p => `${p.codigo}|${p.ncm}`));
+      const parser = new DOMParser();
+
+      for (const file of files) {
+        const texto = await file.text();
+        const doc = parser.parseFromString(texto, "text/xml");
+        const prods = doc.getElementsByTagName("prod");
+
+        for (const p of prods) {
+          const codigo = p.getElementsByTagName("cProd")[0]?.textContent || "";
+          const nome = p.getElementsByTagName("xProd")[0]?.textContent || "";
+          const ncm = p.getElementsByTagName("NCM")[0]?.textContent || "";
+          const cfop = p.getElementsByTagName("CFOP")[0]?.textContent || "";
+          const chave = `${codigo}|${ncm}`;
+          if (!vistos.has(chave)) {
+            vistos.add(chave);
+            produtosXML.push({ codigo, nome, ncm, cfop });
+          }
+        }
+      }
+      renderizarXML();
+      mostrarAviso(`${produtosXML.length} produto(s) listado(s).`);
+    }
+
+    function renderizarXML() {
+      const tbody = document.getElementById("xml-tabela");
+      if (!produtosXML.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-500">Nenhum produto encontrado nos XMLs.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = produtosXML.map(p => `
+        <tr>
+          <td class="py-2 pr-4 font-mono text-xs">${p.codigo}</td>
+          <td class="py-2 pr-4">${p.nome}</td>
+          <td class="py-2 pr-4 font-mono text-emerald-400">${p.ncm}</td>
+          <td class="py-2 pr-4 font-mono">${p.cfop}</td>
+          <td class="py-2 text-right">
+            <button onclick="usarNCM('${p.ncm}', '${p.nome.replace(/'/g, "").slice(0, 60)}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-emerald-600 text-xs transition">Calcular</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function exportarCSV() {
+      if (!produtosXML.length) {
+        mostrarAviso("Importe ao menos um XML primeiro.");
+        return;
+      }
+      const linhas = ["Codigo;Produto;NCM;CFOP"];
+      produtosXML.forEach(p => linhas.push(`${p.codigo};"${p.nome.replace(/"/g, '""')}";${p.ncm};${p.cfop}`));
+      const blob = new Blob(["\uFEFF" + linhas.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "produtos-xml-wg-fiscal.csv";
+      a.click();
+    }
+
+    function num(id) {
+      return parseFloat(document.getElementById(id).value) || 0;
+    }
+
+    function calcularBase() {
+      const soma = num("bc-prod") + num("bc-frete") + num("bc-seg") + num("bc-outro") + num("bc-ii") + num("bc-is");
+      const sub = num("bc-desc") + num("bc-icms") + num("bc-pis") + num("bc-cofins") + num("bc-fcp") + num("bc-iss");
+      const total = Math.max(0, soma - sub);
+      document.getElementById("bc-resultado").textContent = brl(total);
+      return total;
+    }
+
+    function usarBaseNaCalculadora() {
+      document.getElementById("calc-valor").value = calcularBase().toFixed(2);
+      calcular();
+      abrirAba("calc");
+    }
+
+    calcular();
+    calcularBase();
+  </script>
+</body>
+</html>
