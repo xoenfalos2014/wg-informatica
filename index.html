@@ -30,6 +30,28 @@
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+  <!-- Tela de Ativação / Licença (bloqueia o acesso até validar a chave) -->
+  <div id="tela-licenca" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 no-print">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5">
+      <div class="flex flex-col items-center text-center gap-2">
+        <img src="logo-wg.png" alt="Logo WG Informática" class="h-14 w-14 object-contain rounded-xl" onerror="this.style.display='none'" />
+        <h2 class="text-xl font-bold text-white">WG Trib <span class="text-sky-400">Fiscal</span></h2>
+        <p class="text-xs text-slate-400">Informe sua chave de licença para acessar o sistema.</p>
+      </div>
+      <form onsubmit="validarLicenca(event)" class="space-y-4">
+        <div>
+          <label for="input-chave-licenca" class="block text-xs text-slate-400 mb-1">Chave de Licença</label>
+          <input id="input-chave-licenca" type="text" required placeholder="Ex: WG-2026-0001" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white uppercase tracking-wider focus:border-sky-500 outline-none" />
+        </div>
+        <div id="licenca-erro" class="hidden text-xs text-rose-400 bg-rose-950/60 border border-rose-800 rounded-lg px-3 py-2"></div>
+        <button id="btn-ativar-licenca" type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm transition">
+          Ativar Licença
+        </button>
+      </form>
+      <p class="text-center text-[11px] text-slate-500">WG Informática • Suporte e renovação de anuidade</p>
+    </div>
+  </div>
+
   <!-- Topo / Navegação -->
   <header class="border-b border-slate-800 bg-slate-900/90 sticky top-0 z-20 backdrop-blur">
     <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
@@ -51,9 +73,14 @@
           <button onclick="abrirAba('base')" class="tab-btn px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 transition" data-tab="base">Base de Cálculo</button>
       </nav>
       <!-- Botão Tema Claro/Escuro (único) -->
-      <button id="btn-tema" type="button" onclick="alternarTema()" class="px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium transition" title="Alternar tema claro/escuro">
-        ☀️ Claro
-      </button>
+      <div class="flex items-center gap-2">
+        <button id="btn-tema" type="button" onclick="alternarTema()" class="px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium transition" title="Alternar tema claro/escuro">
+          ☀️ Claro
+        </button>
+        <button id="btn-sair" type="button" onclick="sairLicenca()" class="px-3 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-700/50 text-xs font-medium transition" title="Sair / Trocar licença">
+          Sair
+        </button>
+      </div>
     </div>
   </header>
 
@@ -708,6 +735,83 @@
 
     calcular();
     calcularBase();
+
+    // --- Controle de Licença (Netlify Environment Variable WG_LICENCAS) ---
+    function liberarSistema(cliente, validade) {
+      document.getElementById("tela-licenca").classList.add("hidden");
+      if (cliente) {
+        atualizarNomeCliente(cliente);
+        const input = document.getElementById("input-nome-cliente");
+        if (input) input.value = cliente;
+      }
+      const rodape = document.getElementById("rodape-licenca");
+      if (rodape && validade) {
+        const valFmt = validade.includes("T")
+          ? new Date(validade).toLocaleString("pt-BR")
+          : validade.split("-").reverse().join("/");
+        rodape.textContent = `Licença ativa até ${valFmt}`;
+      }
+    }
+
+    function bloquearSistema(mensagemErro = "") {
+      document.getElementById("tela-licenca").classList.remove("hidden");
+      const erroEl = document.getElementById("licenca-erro");
+      if (mensagemErro) {
+        erroEl.textContent = mensagemErro;
+        erroEl.classList.remove("hidden");
+      } else {
+        erroEl.classList.add("hidden");
+      }
+    }
+
+    async function validarLicenca(e, chaveSalva = null) {
+      if (e) e.preventDefault();
+      const input = document.getElementById("input-chave-licenca");
+      const btn = document.getElementById("btn-ativar-licenca");
+      const erroEl = document.getElementById("licenca-erro");
+      const chave = (chaveSalva || input.value || "").trim().toUpperCase();
+
+      if (!chave) return;
+      erroEl.classList.add("hidden");
+      btn.disabled = true;
+      btn.textContent = "Validando...";
+
+      try {
+        const resp = await fetch(`/api/validar-licenca?chave=${encodeURIComponent(chave)}`);
+        const dados = await resp.json();
+
+        if (!resp.ok || !dados.ok) {
+          localStorage.removeItem("wg-licenca-chave");
+          bloquearSistema(dados.erro || "Chave de licença inválida ou vencida.");
+        } else {
+          localStorage.setItem("wg-licenca-chave", chave);
+          liberarSistema(dados.cliente, dados.validade);
+          if (!chaveSalva) mostrarAviso(`Bem-vindo(a), ${dados.cliente}!`);
+        }
+      } catch (err) {
+        bloquearSistema("Não foi possível validar a licença agora. Verifique sua conexão ou se o sistema está publicado na Netlify.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ativar Licença";
+      }
+    }
+
+    function sairLicenca() {
+      localStorage.removeItem("wg-licenca-chave");
+      document.getElementById("input-chave-licenca").value = "";
+      bloquearSistema();
+    }
+
+    // Verifica automaticamente se já existe uma chave salva neste navegador
+    (function verificarLicencaInicial() {
+      const chaveSalva = localStorage.getItem("wg-licenca-chave");
+      if (chaveSalva) {
+        document.getElementById("input-chave-licenca").value = chaveSalva;
+        validarLicenca(null, chaveSalva);
+      } else {
+        bloquearSistema();
+      }
+    })();
   </script>
 </body>
 </html>
